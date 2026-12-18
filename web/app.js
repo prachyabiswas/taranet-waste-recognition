@@ -232,7 +232,7 @@
   // much the model's confidence in its own answer drops. Big drop = the model relied on that region.
   // This needs no gradients, only the model already loaded, so it runs here in the browser. It is not
   // Grad-CAM (the exported graph has no gradients); the Python app offers Grad-CAM.
-  const OCC = { grid: 5, patchFrac: 0.3 };
+  const OCC = { grid: 4, patchFrac: 0.4 };
 
   async function explain() {
     if (!state.session || state.busy || !state.lastData || !state.lastResult) return;

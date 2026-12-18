@@ -41,8 +41,8 @@ the browser's Cache Storage instead of downloading it again.
 
 * **Model cache.** `web/app.js` keeps `model.onnx` in Cache Storage, keyed by the server's ETag (or size and date)
   and the calibration numbers. A repeat visit sends only a small HEAD request.
-* **"Show what the model looked at".** Occlusion sensitivity on a 5x5 grid: one patch is hidden at a time and the
-  drop in confidence is drawn as a red overlay. It runs on the model already loaded (25 extra runs, about a second).
+* **"Show what the model looked at".** Occlusion sensitivity on a 4x4 grid: one patch is hidden at a time and the
+  drop in confidence is drawn as a red overlay. It runs on the model already loaded (16 extra runs; on the full model about a second each on a busy laptop, much less on a quiet one).
   It is not Grad-CAM, which needs gradients that the exported ONNX graph does not have; Grad-CAM stays in the
   Python app.
 * WebGPU was not added or tested. It needs a different onnxruntime-web bundle and a GPU in the test browser, and the
