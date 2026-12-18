@@ -259,4 +259,21 @@ and the Kaggle uploads linked above. Each dataset keeps its own license; this re
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+The code is MIT. See [LICENSE](LICENSE).
+
+### Data and weights license
+
+The trained weights, and the demo that serves them, are a separate matter from the code. They were fitted on images
+from public datasets that each keep their own licence, as shown on their Kaggle pages when this was built:
+
+| Source | Licence label shown there |
+|---|---|
+| Waste Segregation Image Dataset (aashidutt3) | CC BY-NC-SA 4.0 (non-commercial, share-alike) |
+| TrashNet (feyzazkefe) | Unknown |
+| TACO (kneroma) | Other (specified in description); the images are hosted on Flickr |
+| RealWaste (joebeachcapital) | CC BY 4.0 |
+| Garbage Classification (mostafaabla) | Open Database (database), (c) original authors (contents) |
+
+Because one source is non-commercial, treat the weights, the Hub model repo and the demo as **non-commercial research
+material** until the licensing is clarified. This is a cautious reading and not legal advice. The split manifest, with no
+images, is in `scripts/make_dataset_card.py`'s output; the datasets themselves are not redistributed here.

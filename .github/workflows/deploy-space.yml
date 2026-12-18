@@ -1,0 +1,48 @@
+name: Deploy Space page
+
+# When the demo page changes on main, copy the page files to the Hugging Face Space.
+# Only index.html, app.js, calib.js, style.css and the Space README are sent. The trained model
+# (model/) and onnxruntime-web (ort/) already in the Space are not touched, so a repository
+# without the real model files cannot overwrite them.
+#
+# One-time setup (do it yourself in the browser; never paste the token anywhere else):
+#   1. huggingface.co/settings/tokens -> new token, type "Write" (or fine-grained, write access to the Space only).
+#   2. GitHub repo -> Settings -> Secrets and variables -> Actions -> New repository secret
+#      Name: HF_TOKEN   Value: the token.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "web/index.html"
+      - "web/app.js"
+      - "web/calib.js"
+      - "web/style.css"
+      - "deploy/push_static_space.py"
+      - ".github/workflows/deploy-space.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-space
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Skip when the secret is not set
+        run: |
+          if [ -z "$HF_TOKEN" ]; then echo "HF_TOKEN secret is not set; nothing deployed."; echo "SKIP=1" >> "$GITHUB_ENV"; fi
+      - name: Install huggingface_hub
+        if: env.SKIP != '1'
+        run: pip install huggingface_hub
+      - name: Upload page files to the Space
+        if: env.SKIP != '1'
+        run: python deploy/push_static_space.py --space-id prachya1/TaraNet --pages-only

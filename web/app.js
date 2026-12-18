@@ -45,6 +45,40 @@
     return out.buffer;
   }
 
+  // Keep the model file in the browser's Cache Storage, so a repeat visit does not download it again.
+  // The stored copy is used only while it matches the server's file (ETag, or size and date) and the
+  // calibration numbers shipped with it; if the check cannot be made (offline), the stored copy is used.
+  async function loadModelBytes(url, calSig, onProgress, onCached) {
+    let cache = null;
+    try { cache = await caches.open("taranet-model-v1"); } catch (_) { /* no Cache Storage here */ }
+    let sig = null;
+    try {
+      const head = await fetch(url, { method: "HEAD", cache: "no-cache" });
+      if (head.ok) {
+        const h = head.headers;
+        sig = `${h.get("etag") || ""}|${h.get("content-length") || ""}|${h.get("last-modified") || ""}|${calSig}`;
+      }
+    } catch (_) { /* offline: fall back to whatever is stored */ }
+    if (cache) {
+      try {
+        const hit = await cache.match(url);
+        if (hit && (sig === null || hit.headers.get("x-taranet-sig") === sig)) {
+          const buf = await hit.arrayBuffer();
+          onProgress(1);
+          onCached();
+          return buf;
+        }
+      } catch (_) { /* unreadable entry: download again */ }
+    }
+    const buf = await fetchWithProgress(url, onProgress);
+    if (cache && sig !== null) {
+      try {
+        await cache.put(url, new Response(buf, { headers: { "content-type": "application/octet-stream", "x-taranet-sig": sig } }));
+      } catch (_) { /* storage full or blocked: fine, just no caching */ }
+    }
+    return buf;
+  }
+
   async function init() {
     try {
       const [cal, card] = await Promise.all([
@@ -62,8 +96,12 @@
       ort.env.wasm.numThreads = isolated ? Math.max(1, Math.min(4, navigator.hardwareConcurrency || 1)) : 1;
       const sizeMb = card.web_model && card.web_model.size_mb_web;
       const label = sizeMb ? `${sizeMb.toFixed(0)} MB` : "the model";
-      const buf = await fetchWithProgress("model/model.onnx", (f) =>
-        setStatus(`Downloading ${label} (first visit only)... ${Math.round(Math.min(1, f) * 100)}%`, f * 0.9));
+      const calSig = [cal.temperature, cal.unknown_threshold, cal.tau_accept, cal.tau_reject, sizeMb].join("|");
+      let fromCache = false;
+      const buf = await loadModelBytes("model/model.onnx", calSig, (f) =>
+        setStatus(`Downloading ${label} (first visit only)... ${Math.round(Math.min(1, f) * 100)}%`, f * 0.9),
+        () => { fromCache = true; });
+      if (fromCache) setStatus("Model found in this browser's storage, no download needed. Starting it...", 0.9);
       setStatus("Starting the model...", 0.95);
       state.session = await ort.InferenceSession.create(buf, { executionProviders: ["wasm"], graphOptimizationLevel: "all" });
       state.inputName = state.session.inputNames[0];
@@ -116,6 +154,8 @@
       data[n + i] = (px[4 * i + 1] / 255 - mean[1]) / std[1];
       data[2 * n + i] = (px[4 * i + 2] / 255 - mean[2]) / std[2];
     }
+    state.crop = canvas;
+    state.lastData = data;
     return new ort.Tensor("float32", data, [1, 3, S, S]);
   }
 
@@ -130,6 +170,7 @@
       const r = TaraNetCalib.postprocess(state.cal, out.logits.data, out.features.data);
       r.gate = out.gate ? out.gate.data[0] : null;
       r.ms = performance.now() - t0;
+      state.lastResult = r;
       render(r);
     } catch (err) {
       console.error(err);
@@ -181,6 +222,80 @@
     $("factConf").textContent = pct(r.conf);
     $("factGate").textContent = r.gate === null ? "n/a" : `${r.gate.toFixed(2)} texture / ${(1 - r.gate).toFixed(2)} shape`;
     $("factTime").textContent = `${Math.round(r.ms)} ms`;
+    $("explainOut").hidden = true;
+    $("explainBtn").disabled = false;
+    $("explainBtn").textContent = "Show what the model looked at";
+  }
+
+  // ------------------------------------------------------------- explanation
+  // Occlusion sensitivity: hide one patch of the photo at a time (grey = the dataset mean) and see how
+  // much the model's confidence in its own answer drops. Big drop = the model relied on that region.
+  // This needs no gradients, only the model already loaded, so it runs here in the browser. It is not
+  // Grad-CAM (the exported graph has no gradients); the Python app offers Grad-CAM.
+  const OCC = { grid: 5, patchFrac: 0.3 };
+
+  async function explain() {
+    if (!state.session || state.busy || !state.lastData || !state.lastResult) return;
+    state.busy = true;
+    const btn = $("explainBtn");
+    btn.disabled = true;
+    try {
+      const S = state.cal.img_size, n = S * S;
+      const base = state.lastData, pred = state.lastResult.pred, p0 = state.lastResult.probs[pred];
+      const patch = Math.round(S * OCC.patchFrac), step = (S - patch) / (OCC.grid - 1);
+      const heat = new Float32Array(OCC.grid * OCC.grid);
+      const t0 = performance.now();
+      for (let gy = 0; gy < OCC.grid; gy++) {
+        for (let gx = 0; gx < OCC.grid; gx++) {
+          const k = gy * OCC.grid + gx;
+          btn.textContent = `Explaining... ${k + 1} / ${heat.length}`;
+          const x0 = Math.round(gx * step), y0 = Math.round(gy * step);
+          const data = base.slice();
+          for (let c = 0; c < 3; c++) {
+            for (let y = y0; y < y0 + patch; y++) {
+              data.fill(0, c * n + y * S + x0, c * n + y * S + x0 + patch); // 0 = the mean colour after normalising
+            }
+          }
+          const out = await state.session.run({ [state.inputName]: new ort.Tensor("float32", data, [1, 3, S, S]) });
+          const r = TaraNetCalib.postprocess(state.cal, out.logits.data, out.features.data);
+          heat[k] = Math.max(0, p0 - r.probs[pred]);
+        }
+      }
+      drawHeat(heat);
+      const peak = Math.max(...heat);
+      $("explainNote").textContent =
+        `Red marks regions that, when hidden, lower the model's confidence in "${name(state.cal.classes[pred])}" ` +
+        `(strongest drop ${pct(peak)}). Occlusion sensitivity on a ${OCC.grid}x${OCC.grid} grid, ${Math.round((performance.now() - t0) / 1000)} s. ` +
+        `It shows what this model relied on, not that the reasoning is right.`;
+      $("explainOut").hidden = false;
+      btn.textContent = "Explain again";
+    } catch (err) {
+      console.error(err);
+      btn.textContent = "Could not explain this photo";
+    } finally {
+      btn.disabled = false;
+      state.busy = false;
+    }
+  }
+
+  function drawHeat(heat) {
+    const cv = $("heat"), S = state.cal.img_size;
+    cv.width = cv.height = S;
+    const ctx = cv.getContext("2d");
+    ctx.drawImage(state.crop, 0, 0, S, S);
+    const g = OCC.grid, small = document.createElement("canvas");
+    small.width = small.height = g;
+    const sctx = small.getContext("2d");
+    const peak = Math.max(...heat, 1e-6);
+    const img = sctx.createImageData(g, g);
+    for (let i = 0; i < heat.length; i++) {
+      img.data[4 * i] = 220; img.data[4 * i + 1] = 30; img.data[4 * i + 2] = 30;
+      img.data[4 * i + 3] = Math.round(235 * Math.sqrt(heat[i] / peak));
+    }
+    sctx.putImageData(img, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(small, 0, 0, g, g, 0, 0, S, S);
   }
 
   // ------------------------------------------------------------------- inputs
@@ -280,6 +395,7 @@
     $("dataNote").textContent = bits.join(" ");
   }
 
+  $("explainBtn").addEventListener("click", explain);
   wireInputs();
   init();
 })();

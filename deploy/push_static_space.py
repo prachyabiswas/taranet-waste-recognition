@@ -38,7 +38,9 @@ colorTo: gray
 sdk: static
 app_file: index.html
 pinned: false
-license: mit
+license: other
+license_name: non-commercial-research
+license_link: https://github.com/prachyabiswas/taranet-waste-recognition#data-and-weights-license
 short_description: Waste sorting with calibrated accept, review and reject
 custom_headers:
   cross-origin-embedder-policy: require-corp
@@ -57,6 +59,9 @@ uploaded.
 
 Code, training pipeline and full results:
 https://github.com/prachyabiswas/taranet-waste-recognition
+
+Licence: the code is MIT, but the weights were trained on data that includes CC BY-NC-SA 4.0 material,
+so treat the model and this demo as non-commercial research material (see the link above for details).
 """
 
 
@@ -113,6 +118,9 @@ def main() -> None:
     ap.add_argument("--build-dir", default=None, help="Keep the built Space here (default: temporary)")
     ap.add_argument("--private", action="store_true")
     ap.add_argument("--dry-run", action="store_true", help="Build the Space folder but do not upload")
+    ap.add_argument("--pages-only", action="store_true",
+                    help="Upload only the page files and README (index.html, app.js, calib.js, style.css, README.md). "
+                         "The model/, ort/ and examples/ already in the Space are left untouched. Used by CI.")
     args = ap.parse_args()
 
     tmp = None
@@ -124,7 +132,12 @@ def main() -> None:
     else:
         tmp = tempfile.TemporaryDirectory()
         out = Path(tmp.name)
-    build(Path(args.web_dir), out, args.ort_version, args.ort_dir)
+    if args.pages_only:
+        for f in PAGE_FILES:
+            shutil.copy2(Path(args.web_dir) / f, out / f)
+        (out / "README.md").write_text(SPACE_README, encoding="utf-8")
+    else:
+        build(Path(args.web_dir), out, args.ort_version, args.ort_dir)
     total = sum(p.stat().st_size for p in out.rglob("*") if p.is_file()) / 1e6
     print(f"built static Space in {out} ({total:.1f} MB)")
     if args.dry_run:
@@ -137,7 +150,8 @@ def main() -> None:
     api = HfApi(token=token)
     api.create_repo(args.space_id, repo_type="space", space_sdk="static", private=args.private, exist_ok=True)
     api.upload_folder(folder_path=str(out), repo_id=args.space_id, repo_type="space",
-                      commit_message="Deploy TaraNet in-browser demo (ONNX Runtime Web)")
+                      commit_message=("Update TaraNet demo page" if args.pages_only
+                                      else "Deploy TaraNet in-browser demo (ONNX Runtime Web)"))
     print(f"Space page: https://huggingface.co/spaces/{args.space_id}")
     print(f"Direct app: {static_url(args.space_id)}")
     if tmp:

@@ -82,7 +82,10 @@ def main() -> None:
     failures = []
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=args.chrome) if args.chrome else p.chromium.launch()
-        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        context = browser.new_context(viewport={"width": 1280, "height": 900})
+        page = context.new_page()
+        model_gets = []
+        page.on("request", lambda r: model_gets.append(r.method) if r.url.endswith("model.onnx") else None)
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(url)
@@ -118,10 +121,37 @@ def main() -> None:
                              "time": page.inner_text("#factTime"), "probs": probs}
             pixels[name] = page.evaluate("window.__last")
             print(f"{name:45s} {results[name]['decision']:7s} {results[name]['class']:28s} {results[name]['time']}")
+        # ---- "what the model looked at" (occlusion) on the last classified example
+        page.click("#explainBtn")
+        page.wait_for_function("document.getElementById('explainOut').hidden === false", timeout=180000)
+        red = page.evaluate("""() => {
+            const c = document.getElementById('heat'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+            let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 150 && d[i + 1] < 120 && d[i + 2] < 120) n++;
+            return [n, d.length / 4];
+        }""")
+        print(f"explain: {page.inner_text('#explainNote')[:110]}...  red pixels {red[0]}/{red[1]}")
+        if red[0] == 0:
+            failures.append("the explanation heat map has no marked region")
         if args.screenshot:
             page.screenshot(path=args.screenshot, full_page=True)
         if errors:
             failures.append(f"page errors: {errors}")
+
+        # ---- repeat visit in the same browser profile must come from Cache Storage, not the network
+        if True:
+            second = context.new_page()
+            gets2 = []
+            second.on("request", lambda r: gets2.append(r.method) if r.url.endswith("model.onnx") else None)
+            second.goto(url)
+            second.wait_for_function("document.getElementById('status').classList.contains('ready') || "
+                                     "document.getElementById('status').classList.contains('error')", timeout=180000)
+            note = second.inner_text("#statusText")
+            print("second visit:", note, "| model.onnx requests:", gets2)
+            if "GET" in gets2:
+                failures.append("second visit downloaded model.onnx again instead of using the stored copy")
+            if "ready" not in second.get_attribute("#status", "class"):
+                failures.append("model did not start from the stored copy")
+            second.close()
         browser.close()
     if server:
         server.shutdown()

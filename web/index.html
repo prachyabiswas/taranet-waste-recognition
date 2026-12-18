@@ -72,6 +72,14 @@
           <p id="meterText" class="small"></p>
         </div>
 
+        <div class="explain">
+          <button id="explainBtn" class="btn" type="button">Show what the model looked at</button>
+          <div id="explainOut" hidden>
+            <canvas id="heat" width="224" height="224" aria-label="Photo with regions the model relied on marked in red"></canvas>
+            <p id="explainNote" class="small"></p>
+          </div>
+        </div>
+
         <dl class="facts">
           <div><dt>Confidence</dt><dd id="factConf"></dd></div>
           <div><dt>Texture vs shape weight</dt><dd id="factGate"></dd></div>
@@ -108,7 +116,7 @@
     <ul class="limits">
       <li><b>Unfamiliar item types it never saw can slip through.</b> Batteries, electronics and footwear were shown to the model as "not waste I know" during training and are rejected well. Textiles were held out completely to test true novelty, and many textile photos are still accepted as a known class.</li>
       <li><b>New photo conditions are harder.</b> Accuracy on two external datasets it was not trained on is far below the internal test accuracy, and the confidence scores are less reliable there.</li>
-      <li><b>No heat-maps here.</b> Grad-CAM explanations need gradients, so they are only in the Python app in the repository.</li>
+      <li><b>Explanations here are rough. The button above hides one patch of the photo at a time and shows which patches the model relied on, on a coarse 5x5 grid. Grad-CAM, which needs gradients, is only in the Python app in the repository.</li>
       <li>This is a research prototype, not a certified sorting system.</li>
     </ul>
   </section>

@@ -33,6 +33,39 @@ pip install playwright && playwright install chromium
 python deploy/check_web.py build/space
 ```
 
+The check classifies every example in headless Chrome, compares the page's probabilities with ONNX Runtime in Python,
+clicks the "what the model looked at" button, and reloads the page to confirm the second visit takes the model from
+the browser's Cache Storage instead of downloading it again.
+
+### The page features that need no new model
+
+* **Model cache.** `web/app.js` keeps `model.onnx` in Cache Storage, keyed by the server's ETag (or size and date)
+  and the calibration numbers. A repeat visit sends only a small HEAD request.
+* **"Show what the model looked at".** Occlusion sensitivity on a 5x5 grid: one patch is hidden at a time and the
+  drop in confidence is drawn as a red overlay. It runs on the model already loaded (25 extra runs, about a second).
+  It is not Grad-CAM, which needs gradients that the exported ONNX graph does not have; Grad-CAM stays in the
+  Python app.
+* WebGPU was not added or tested. It needs a different onnxruntime-web bundle and a GPU in the test browser, and the
+  int8 graph may fall back to the CPU for some operators, so any gain is unproven. At 64x64 input the WebAssembly
+  path already takes tens of milliseconds per photo.
+
+### Updating only the page from GitHub
+
+`.github/workflows/deploy-space.yml` uploads just `index.html`, `app.js`, `calib.js`, `style.css` and the Space README
+when they change on `main` (`push_static_space.py --pages-only`). It never touches the model files in the Space. Add a
+repository secret named `HF_TOKEN` (a Hugging Face write token) in the GitHub settings first; without it the job does
+nothing.
+
+### Model repo and dataset card on the Hub
+
+```bash
+export HF_TOKEN=...   # in your own shell or notebook secrets, never in a chat
+python deploy/push_model_repo.py --repo-id <user>/taranet --from-space <user>/TaraNet
+python scripts/make_dataset_card.py --data-dir <prepared data> --out build/dataset_card --push <user>/taranet-splits
+```
+
+Both refuse to publish mock-data results, and the dataset card contains no images and no local paths.
+
 `check_web.py` serves the folder, opens it in headless Chrome, classifies every example and compares the page's
 probabilities and decisions with ONNX Runtime in Python on the same pixels. `tests/test_web_export.py` checks the
 export against PyTorch and runs `web/calib.js` in Node against `Calibrator.predict` on 400 random cases.
