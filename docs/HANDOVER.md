@@ -9,7 +9,7 @@ Python (works for a Hugging Face Space or a self-hosted server):
 ```python
 from gradio_client import Client, handle_file
 
-client = Client("prachyabiswas/TaraNet")      # or Client("http://your-server:7860")
+client = Client("prachya1/TaraNet")      # or Client("http://your-server:7860")
 r = client.predict(handle_file("item.jpg"), api_name="/predict")
 ```
 

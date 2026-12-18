@@ -136,7 +136,7 @@ Details: [`docs/REPRODUCE.md`](docs/REPRODUCE.md).
 
 ### Deploy
 
-* **Hugging Face Space** (free public URL): `python deploy/push_to_hf_space.py --space-id <user>/TaraNet`
+* **Hugging Face Space** (free public URL): `python deploy/push_to_hf_space.py --space-id prachya1/TaraNet`
 * **Docker** (any server): `docker build -f deploy/Dockerfile -t taranet-app . && docker run -p 7860:7860 taranet-app`
 
 See [`docs/DEPLOY.md`](docs/DEPLOY.md).
@@ -146,7 +146,7 @@ See [`docs/DEPLOY.md`](docs/DEPLOY.md).
 ```python
 from gradio_client import Client, handle_file
 
-client = Client("prachyabiswas/TaraNet")              # or "http://your-server:7860"
+client = Client("prachya1/TaraNet")              # or "http://your-server:7860"
 result = client.predict(handle_file("item.jpg"), api_name="/predict")
 print(result["decision"], result["label"], result["confidence"], result["reason"])
 ```
