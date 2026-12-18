@@ -18,6 +18,14 @@ It is trained on three public datasets, tested on two more that it never sees du
 ways: a **[live demo that runs the model in your browser](https://huggingface.co/spaces/prachya1/TaraNet)**, and a
 Python app with Grad-CAM and a JSON API for servers.
 
+![The live demo: an accepted metal item (left) and a rejected pair of boots (right)](docs/img/demo.png)
+
+*Two screenshots of the [live demo](https://huggingface.co/spaces/prachya1/TaraNet), using its built-in example photos
+(from the public datasets listed under [Data and weights license](#data-and-weights-license)). They show the two
+outcomes, not typical accuracy: footwear is one of the families the model saw as outliers in training, and on the
+fully held-out textile family only about half of the items are rejected (see [`docs/RESULTS.md`](docs/RESULTS.md)).
+Run times in the screenshot were measured on a busy laptop.*
+
 > **Status.** Trained and evaluated on real data (37,595 images, 2 x T4 GPU on Kaggle), deployed as a free
 > in-browser demo. Every number below comes from that run ([`docs/RESULTS.md`](docs/RESULTS.md)); the pipeline
 > also runs end to end in CI on every commit, on mock data with the real datasets' folder layouts.
