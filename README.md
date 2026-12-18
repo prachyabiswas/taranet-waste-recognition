@@ -14,15 +14,13 @@ decides whether that answer is safe to act on:
 | **REVIEW** | plausible but uncertain | send to a person |
 | **REJECT** | looks like none of the known classes (battery, electronics, textile, shoes), or the model is more likely wrong than right | do not sort automatically, inspect |
 
-It is trained on three public datasets, tested on two more that it never sees during training, and shipped as a
-web app with a JSON API.
+It is trained on three public datasets, tested on two more that it never sees during training, and shipped two
+ways: a **[live demo that runs the model in your browser](https://huggingface.co/spaces/prachya1/TaraNet)**, and a
+Python app with Grad-CAM and a JSON API for servers.
 
-> **Status.** The code is complete. The whole pipeline (data preparation, training, calibration, evaluation,
-> export, web app) runs end to end in CI on every commit, using mock data with the exact folder layouts of the
-> real datasets. The real-data training run happens on a Kaggle GPU with
-> [`notebooks/kaggle_train_and_deploy.ipynb`](notebooks/kaggle_train_and_deploy.ipynb), which also publishes the
-> live demo. [`docs/RESULTS.md`](docs/RESULTS.md) is generated from those runs. No number in this repository
-> is typed in by hand.
+> **Status.** Trained and evaluated on real data (37,595 images, 2 x T4 GPU on Kaggle), deployed as a free
+> in-browser demo. Every number below comes from that run ([`docs/RESULTS.md`](docs/RESULTS.md)); the pipeline
+> also runs end to end in CI on every commit, on mock data with the real datasets' folder layouts.
 
 ---
 
@@ -100,22 +98,30 @@ family the model has never seen in any form, and results are reported per family
 
 ## 4. Results
 
-[`docs/RESULTS.md`](docs/RESULTS.md) is written by `scripts/aggregate_results.py` from the evaluation of each
-trained model. It covers what the proposal's Section 4 asks for:
+Held-out test data, same training recipe and evaluation for every model. ConvNeXt-Tiny is TaraNet's own semantic
+backbone alone, so the gap between the two is what the rest of the architecture adds. Full tables, per-family
+open-set results and the policy's operating point: [`docs/RESULTS.md`](docs/RESULTS.md).
 
-* closed-set accuracy, macro-F1, per-class scores and confusion matrices (internal test);
-* accuracy on RealWaste and Garbage Classification, never seen in training (cross-dataset generalisation);
-* accuracy under nine degradations at severity 3 (robustness);
-* open-set AUROC, FPR at 95% TPR, unknown-rejection rate, per unknown family;
-* ECE, Brier score and reliability diagrams before and after temperature scaling;
-* risk-coverage curves, AURC, and the deployed policy's accept / review / reject rates, including **how often an
-  unknown item would be accepted automatically**;
-* baselines (ConvNeXt-Tiny alone, ResNet50, EfficientNet-B0, and optionally MobileNetV3, DenseNet121, ViT-S, Swin-T)
-  trained with the same data, sampler, schedule, calibration and evaluation;
-* ablations that remove one component at a time.
+| Model | Internal acc. | Macro-F1 | External acc. (2 unseen datasets) | Acc. under 9 degradations (drop) | Open-set AUROC | ECE after calibration |
+|---|---|---|---|---|---|---|
+| **TaraNet** | **96.59** | **92.19** | **64.76** | **95.50 (1.08)** | 83.24 | **0.55** |
+| ConvNeXt-Tiny | 96.02 | 90.71 | 64.34 | 93.57 (2.45) | **95.58** | 0.92 |
+| ResNet50 | 93.35 | 83.21 | 59.73 | 85.94 (7.41) | 90.50 | 0.59 |
+| EfficientNet-B0 | 93.81 | 85.94 | 54.98 | 81.10 (12.71) | 81.55 | 0.70 |
 
-The ConvNeXt-Tiny baseline is TaraNet's own semantic backbone on its own, so the difference between the two
-isolates what the rest of the architecture adds.
+What this shows, good and bad:
+
+* **Robustness is the clearest win.** Under blur, noise, low light, dirt, occlusion and five other degradations,
+  TaraNet loses 1.08 points; its own backbone loses 2.45, ResNet50 7.41, EfficientNet-B0 12.71.
+* **Accuracy and calibration are best**, and the deployed policy accepts 92.94% of test items automatically with
+  97.98% of those correct.
+* **Transfer to new datasets is a tie** with its backbone (64.76 vs 64.34): the extra components do not yet buy
+  domain generalisation.
+* **Open-set detection is worse, for a specific reason.** TaraNet beats the baseline on the unknown families it
+  saw as outliers in training (e-waste AUROC 98.68 vs 88.44), but on textile, the family held out to test true
+  novelty, it falls to 77.63 vs 97.03, and textile is most of the unknown test set. Outlier exposure with only 171
+  images appears to teach "push away these families" rather than "distrust anything unfamiliar". The ablation
+  without outlier exposure, already in the experiment suite, is the next run.
 
 ## 5. Use it
 
@@ -136,17 +142,20 @@ Details: [`docs/REPRODUCE.md`](docs/REPRODUCE.md).
 
 ### Deploy
 
-* **Hugging Face Space** (free public URL): `python deploy/push_to_hf_space.py --space-id prachya1/TaraNet`
-* **Docker** (any server): `docker build -f deploy/Dockerfile -t taranet-app . && docker run -p 7860:7860 taranet-app`
+* **In the browser, free** (static Hugging Face Space): `python deploy/export_onnx.py ...` exports an int8 ONNX
+  model (49 MB, down from 133 MB), re-fits the thresholds for it and measures it; `python deploy/push_static_space.py
+  --space-id prachya1/TaraNet` publishes the page. Photos never leave the visitor's device.
+* **On a server, with Grad-CAM and a JSON API**: `docker build -f deploy/Dockerfile -t taranet-app . && docker run
+  -p 7860:7860 taranet-app`
 
 See [`docs/DEPLOY.md`](docs/DEPLOY.md).
 
-### Call the API
+### Call the API (server deployment)
 
 ```python
 from gradio_client import Client, handle_file
 
-client = Client("prachya1/TaraNet")              # or "http://your-server:7860"
+client = Client("http://your-server:7860")
 result = client.predict(handle_file("item.jpg"), api_name="/predict")
 print(result["decision"], result["label"], result["confidence"], result["reason"])
 ```
@@ -166,8 +175,9 @@ src/taranet/
   inference.py        single-image predictor with Grad-CAM (used by the app)
   pipeline/           prepare, inspect_labels, train, calibrate, evaluate, experiments, aggregate, export
 scripts/              command-line entry points for every pipeline step
-app/app.py            Gradio web app + JSON API
-deploy/               Hugging Face Space deployment, Dockerfile
+app/app.py            Gradio web app + JSON API (server deployment)
+web/                  in-browser demo: page, decision logic (calib.js), ONNX Runtime Web
+deploy/               ONNX export, static and Gradio Space publishing, browser check, Dockerfile
 notebooks/            Kaggle notebook: real data -> results -> deployed app
 tests/                unit tests and an end-to-end test on mock data (run in CI)
 docs/                 architecture mapping, reproduction, deployment, handover, results
@@ -190,11 +200,13 @@ docs/                 architecture mapping, reproduction, deployment, handover, 
 
 ## 8. Limitations
 
+* **Unfamiliar item types that were never shown as outliers can be accepted.** In the real-data run, 30.77% of
+  unknown test items would have been sorted automatically, mostly textiles (see Results).
+* **Confidence is not calibrated for new photo conditions.** ECE on the two external datasets is 24.59 after
+  temperature scaling, against 0.55 on the internal test set. Re-fitting the calibration on a few hundred labelled
+  images from a new site is the fix (see the handover guide).
 * Results depend on the label quality of public datasets; the taxonomy mapping of the Waste Segregation dataset
   must be checked with `scripts/inspect_labels.py` on the actual download.
-* Temperature is fitted on the internal validation split. Under a strong domain shift (a new camera, a new site),
-  calibration degrades; the external-validation rows of the calibration table measure exactly this, and
-  re-calibrating on a small labelled sample from the new site is the fix (see the handover guide).
 * The model classifies one item per image. Mixed piles need a detector in front (TACO's boxes are a starting point).
 * Two of the proposal's twelve baselines (FMSDTD + CNN + SVM, ResSeMo) are published systems without public code;
   they are not reimplemented here, and the results tables only contain models that were actually run.

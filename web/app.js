@@ -256,15 +256,16 @@
     const extMean = extVals.length ? extVals.reduce((a, b) => a + b, 0) / extVals.length : null;
     const pi = card.policy_internal || {}, pu = card.policy_unknown || {};
     const wpi = w.web_policy_internal || {}, wpu = w.web_policy_unknown_sample || {};
+    const fs = (v, sub) => (typeof v === "number" ? `${pct(v)}<span class="sub">${sub}</span>` : "not measured");
     const rows = [
       ["Accuracy, internal test set", f(card.internal_accuracy), f(w.web_internal_accuracy)],
       ["Macro-F1, internal test set", f(card.internal_macro_f1), f(w.web_internal_macro_f1)],
-      ["Accuracy, external datasets (not trained on)", extMean === null ? "not measured" : `${pct(extMean)}<span class="sub">${Object.entries(ext).map(([k, v]) => `${k.replace(/_/g, " ")} ${pct(v)}`).join(", ")}</span>`, f(w.web_external_accuracy_sample)],
+      ["Accuracy, external datasets (not trained on)", extMean === null ? "not measured" : `${pct(extMean)}<span class="sub">${Object.entries(ext).map(([k, v]) => `${k.replace(/_/g, " ")} ${pct(v)}`).join(", ")}</span>`, fs(w.web_external_accuracy_sample, "pooled random sample")],
       ["Accuracy under image degradations (mean)", f(card.robustness_mean_accuracy), "not measured"],
-      ["Unfamiliar-item detection, AUROC", f(card.open_set_auroc), f(w.web_open_set_auroc_sample)],
-      ["Unfamiliar items rejected", f(card.unknown_rejection_rate), f(w.web_unknown_rejection_sample)],
-      ["Unfamiliar items wrongly auto-accepted", f(pu.accept_rate), f(wpu.accept_rate)],
-      ["Known items auto-accepted", f(pi.accept_rate), f(wpi.accept_rate)],
+      ["Unfamiliar-item detection, AUROC", f(card.open_set_auroc), fs(w.web_open_set_auroc_sample, "other mix of known images, not comparable")],
+      ["Unfamiliar items rejected", f(card.unknown_rejection_rate), fs(w.web_unknown_rejection_sample, "random sample")],
+      ["Unfamiliar items wrongly auto-accepted", f(pu.accept_rate), fs(wpu.accept_rate, "random sample")],
+      ["Known items auto-accepted (internal test)", f(pi.accept_rate), f(wpi.accept_rate)],
       ["Accuracy of auto-accepted items", f(pi.accepted_accuracy), "not measured"],
       ["Calibration error (ECE), before / after", typeof card.ece_before === "number" ? `${pct(card.ece_before, 2)} / ${pct(card.ece_after, 2)}` : "not measured", "re-fitted"],
       ["Download size", "", w.size_mb_web ? `${w.size_mb_web.toFixed(1)} MB` : ""],
@@ -274,7 +275,7 @@
     const dc = card.data_counts;
     const bits = [];
     if (dc) bits.push(`Images: ${dc.train || 0} train, ${dc.val || 0} validation, ${dc.test || 0} test, ${(dc.external || 0)} external, ${(dc.unknown_test || 0) + (dc.external_unknown || 0)} unfamiliar-item test images.`);
-    if (w.web_internal_accuracy !== undefined) bits.push("The browser column uses a capped random sample of each evaluation set.");
+    if (w.web_internal_accuracy !== undefined) bits.push("Browser column: the whole internal test set, and random samples of the external and unfamiliar-item images.");
     if (card.run) bits.push(`Run: ${card.run}.`);
     $("dataNote").textContent = bits.join(" ");
   }

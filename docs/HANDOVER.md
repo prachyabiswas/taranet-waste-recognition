@@ -4,14 +4,20 @@ For the team that runs the model, integrates it, or retrains it.
 
 ## 1. Calling the model
 
-Python (works for a Hugging Face Space or a self-hosted server):
+There are three ways in, depending on where the decision is needed.
+
+Over HTTP, from the Python app (`app/app.py`, run with Docker on your server; see `DEPLOY.md`):
 
 ```python
 from gradio_client import Client, handle_file
 
-client = Client("prachya1/TaraNet")      # or Client("http://your-server:7860")
+client = Client("http://your-server:7860")
 r = client.predict(handle_file("item.jpg"), api_name="/predict")
 ```
+
+The public demo at huggingface.co/spaces/prachya1/TaraNet is a static page that runs the model in the visitor's
+browser, so it has no HTTP API. To embed the same thing in another web or mobile app, take `web/model/model.onnx`,
+`web/model/calibration.json` and `web/calib.js` (the decision logic) and run the model with ONNX Runtime.
 
 Inside your own Python service, without HTTP:
 
