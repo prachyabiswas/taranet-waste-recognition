@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TaraNet: waste recognition that knows when to say "not sure"</title>
+<meta name="description" content="Six-class waste recognition with calibrated confidence and open-set rejection, running entirely in your browser.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-row">
+    <div class="brand">
+      <span class="mark" aria-hidden="true"></span>
+      <span class="name">TaraNet</span>
+    </div>
+    <nav>
+      <a href="#how">How it decides</a>
+      <a href="#numbers">Measured results</a>
+      <a href="#limits">Limitations</a>
+      <a href="https://github.com/prachyabiswas/taranet-waste-recognition" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero wrap">
+    <h1>Waste recognition that knows when to say <em>"not sure"</em></h1>
+    <p class="lede">TaraNet sorts a photo of a waste item into one of six streams (plastic, paper, glass, metal, organic, other).
+      Instead of always guessing, it returns one of three decisions: <b>accept</b> and sort automatically,
+      send to a person for <b>review</b>, or <b>reject</b> items it does not recognise, such as batteries or electronics.</p>
+    <p class="privacy">The model runs on your device with ONNX Runtime Web. Your photo is never uploaded.</p>
+  </section>
+
+  <section class="demo wrap" aria-label="Demo">
+    <div class="panel input-panel">
+      <div id="drop" class="drop" tabindex="0" role="button" aria-label="Choose or drop a photo">
+        <img id="preview" alt="" hidden>
+        <div id="dropHint" class="drop-hint">
+          <strong>Drop a photo here</strong>
+          <span>or click to choose one. Pasting from the clipboard also works.</span>
+        </div>
+        <input id="file" type="file" accept="image/*" hidden>
+      </div>
+      <div class="examples-head">
+        <h2>Or try an example</h2>
+        <span class="muted">From the held-out test set and from item types the model never learned</span>
+      </div>
+      <div id="examples" class="examples"></div>
+    </div>
+
+    <div class="panel result-panel" aria-live="polite">
+      <div id="status" class="status">
+        <div class="status-text" id="statusText">Loading the model...</div>
+        <div class="bar"><div id="statusBar" class="bar-fill"></div></div>
+      </div>
+
+      <div id="result" hidden>
+        <div id="decision" class="decision">
+          <div class="decision-label" id="decisionLabel"></div>
+          <div class="decision-class" id="decisionClass"></div>
+        </div>
+        <p id="reason" class="reason"></p>
+
+        <h3>Class probabilities <span class="muted">(after temperature scaling)</span></h3>
+        <div id="probs" class="probs"></div>
+
+        <h3>Is this something it knows?</h3>
+        <div class="meter-wrap">
+          <div class="meter"><div id="meterFill" class="meter-fill"></div><div id="meterMark" class="meter-mark"></div></div>
+          <div class="meter-legend"><span>familiar</span><span>unfamiliar</span></div>
+          <p id="meterText" class="small"></p>
+        </div>
+
+        <dl class="facts">
+          <div><dt>Confidence</dt><dd id="factConf"></dd></div>
+          <div><dt>Texture vs shape weight</dt><dd id="factGate"></dd></div>
+          <div><dt>Run time</dt><dd id="factTime"></dd></div>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <section id="how" class="wrap section">
+    <h2>How it decides</h2>
+    <div class="cards3">
+      <div class="card accept"><h3>Accept</h3><p>Confidence is at or above the accept threshold, chosen on validation data so that at most 2% of accepted items are wrong, and the item looks like known waste. It goes straight to its stream.</p><p class="thr" id="thrAccept"></p></div>
+      <div class="card review"><h3>Review</h3><p>A familiar item, but the model is not confident enough to sort it alone. A person checks it. This is where most of the model's mistakes land.</p><p class="thr" id="thrReview"></p></div>
+      <div class="card reject"><h3>Reject</h3><p>Either the item looks unlike all six classes (open-set score above its threshold), or confidence is so low that the model is wrong more often than right. It stays out of automatic sorting.</p><p class="thr" id="thrReject"></p></div>
+    </div>
+    <div class="arch">
+      <h3>Under the hood</h3>
+      <p>Two branches look at the same photo. A ConvNeXt-Tiny branch reads <b>shape and context</b>. A ResNet-18 branch with a fixed Gabor filter bank reads <b>surface texture</b>, which tells crumpled foil from crumpled paper. Cross-attention lets each branch query the other, and a learned gate mixes them per image (shown above as the texture vs shape weight).
+        Training pairs every image with a degraded copy (blur, noise, low light, dirt, occlusion and more) and asks for the same answer on both. A small domain head makes features less specific to any one dataset, and outlier exposure teaches low confidence on non-waste items.
+        After training, temperature scaling calibrates the probabilities, and an energy-plus-prototype distance score flags unfamiliar items.</p>
+    </div>
+  </section>
+
+  <section id="numbers" class="wrap section">
+    <h2>Measured results</h2>
+    <p class="muted">All numbers below come from real runs and are read from the model card shipped with this page. The browser model is the trained network with its linear layers quantised to 8-bit integers, so it is re-checked and its thresholds re-fitted separately.</p>
+    <div class="table-wrap"><table id="metrics"><thead><tr><th>Metric</th><th>Full model (PyTorch)</th><th>This page (int8, in browser)</th></tr></thead><tbody></tbody></table></div>
+    <p class="small muted" id="dataNote"></p>
+  </section>
+
+  <section id="limits" class="wrap section">
+    <h2>Limitations</h2>
+    <ul class="limits">
+      <li><b>Unfamiliar item types it never saw can slip through.</b> Batteries, electronics and footwear were shown to the model as "not waste I know" during training and are rejected well. Textiles were held out completely to test true novelty, and many textile photos are still accepted as a known class.</li>
+      <li><b>New photo conditions are harder.</b> Accuracy on two external datasets it was not trained on is far below the internal test accuracy, and the confidence scores are less reliable there.</li>
+      <li><b>No heat-maps here.</b> Grad-CAM explanations need gradients, so they are only in the Python app in the repository.</li>
+      <li>This is a research prototype, not a certified sorting system.</li>
+    </ul>
+  </section>
+</main>
+
+<footer class="wrap foot">
+  <p>Built by Prachya Biswas. Code, training pipeline and full results: <a href="https://github.com/prachyabiswas/taranet-waste-recognition" target="_blank" rel="noopener">github.com/prachyabiswas/taranet-waste-recognition</a></p>
+  <p class="small muted" id="runtimeNote"></p>
+</footer>
+
+<script src="ort/ort.wasm.min.js"></script>
+<script src="calib.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

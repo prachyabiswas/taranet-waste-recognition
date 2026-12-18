@@ -26,7 +26,8 @@ dependencies = [
 
 [project.optional-dependencies]
 app = ["gradio>=4.44", "huggingface_hub>=0.24"]
-dev = ["pytest>=7.4"]
+dev = ["pytest>=7.4", "onnx>=1.16", "onnxruntime>=1.18"]
+web = ["onnx>=1.16", "onnxruntime>=1.18", "huggingface_hub>=0.24"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

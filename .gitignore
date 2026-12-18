@@ -23,6 +23,11 @@ data_prepared/
 app/artifacts/
 app/examples/
 
+# Browser demo build outputs (deploy/export_onnx.py, deploy/push_static_space.py)
+web/model/
+web/examples/
+web/ort/
+
 # OS / editor
 .DS_Store
 .vscode/

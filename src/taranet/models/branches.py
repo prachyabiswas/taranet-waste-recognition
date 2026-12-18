@@ -123,9 +123,12 @@ class MaterialBranch(nn.Module):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         f4, f8 = self.backbone(x)
         f4, f8 = to_nchw(f4, self.c4), to_nchw(f8, self.c8)
-        size = f8.shape[-2:]
+        # Python ints keep the pooling size static, so the graph exports to ONNX
+        # (the deployed model runs at a fixed input size). Values are unchanged.
+        size = (int(f8.shape[-2]), int(f8.shape[-1]))
         parts = [F.adaptive_avg_pool2d(f4, size), f8]
         if self.texture is not None:
             t = self.texture(x)
-            parts.append(t if t.shape[-2:] == size else F.adaptive_avg_pool2d(t, size))
+            same = (int(t.shape[-2]), int(t.shape[-1])) == size
+            parts.append(t if same else F.adaptive_avg_pool2d(t, size))
         return self.fuse(torch.cat(parts, dim=1))
