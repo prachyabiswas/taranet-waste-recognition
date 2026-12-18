@@ -121,16 +121,44 @@ Quantisation costs 0.03 points of accuracy and leaves the decision rates within 
 * **Open set: TaraNet is worse, and the per-family table says why.** On the three families it saw as outliers it
   matches or beats the baseline (e-waste 98.68 vs 88.44 AUROC). On textile, the family held out to test true
   novelty, it drops to 77.63 while the baseline, trained with no outliers at all, reaches 97.03. Because textile is
-  by far the largest unknown set, it dominates the pooled numbers. The likely cause is that outlier exposure with
+  by far the largest unknown set, it dominates the pooled numbers. The first guess was that outlier exposure with
   only 171 images teaches the model to push away those specific families and pull other unfamiliar inputs toward
-  the known classes. Testing this is the next experiment: the ablation suite in `scripts/run_experiments.py`
-  includes `ablation_no_unknown_simulation` (TaraNet without outlier exposure) and the other single-component
-  removals.
+  the known classes. The no-outlier-exposure run below tested that guess; it explains only a small part of the gap.
 * **Selective prediction: comparable.** TaraNet has the lowest risk at full coverage; ConvNeXt-Tiny has a slightly
   lower AURC.
 
+## Ablation: TaraNet without outlier exposure
+
+`ablation_no_unknown_simulation` (`train.use_oe=false loss.w_oe=0.0`), same data, same splits, same epochs (15), one
+run on a Kaggle T4 x2. Everything below is read from that run's `results.md`. It is a single run with no repeats, so
+differences of a point or two are within what a different seed could change.
+
+| | TaraNet (with outlier exposure) | TaraNet without outlier exposure |
+|---|---|---|
+| Unknown items rejected (deployed policy) | 65.55 | 66.11 (policy table: 66.17) |
+| Unknown items auto-accepted | 30.77 | 33.61 |
+| AUROC, TaraNet score (pooled unknown) | 83.24 | 81.04 |
+| battery, AUROC / rejected (shown as outliers in training only in the first column) | 90.43 / 79.58 | 79.91 / 71.75 |
+| e-waste | 98.68 / 97.14 | 90.87 / 90.00 |
+| footwear | 95.33 / 92.16 | 75.17 / 51.21 |
+| textile (never seen), n = 5,670 | 77.63 / 53.54 | 83.15 / 70.07 |
+| Internal accuracy | 96.59 | 95.79 |
+
+What it shows:
+
+* Outlier exposure does what it was meant to for the families it sees: battery, e-waste and footwear all detect
+  clearly better with it (footwear by about 20 AUROC points).
+* Removing it does **not** fix the weak spot. Textile improves from 77.63 to 83.15 AUROC and from 53.54 to 70.07
+  rejected, but ConvNeXt-Tiny with no outlier training reaches 97.03 / 97.65. Pooled unknown rejection is unchanged
+  (about 66%).
+* So the 171 outlier images are not the main reason TaraNet misses textile. The remaining suspects are the open-set
+  score itself (energy plus prototype distance, fitted on TaraNet's fused features) and the fusion architecture. Note
+  that the ConvNeXt-Tiny baseline scores 95.58 AUROC with the same TaraNet score, so the score works on a plain
+  backbone and the difference lies in the features TaraNet learns. Further outlier images were not added: this result
+  does not support that as the next step, and every extra source would also need its own licence check.
+
 ## Not yet run
 
-The ablation models (one component removed at a time) were not trained in this run because of the Kaggle GPU time
-budget. They are defined in `src/taranet/pipeline/experiments.py` and run with
+The remaining ablation models (one component removed at a time, other than outlier exposure) were not trained
+because of the Kaggle GPU time budget. They are defined in `src/taranet/pipeline/experiments.py` and run with
 `python scripts/run_experiments.py --suite ablations --data-dir work/data --runs-dir runs`.

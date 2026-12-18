@@ -117,11 +117,11 @@ What this shows, good and bad:
   97.98% of those correct.
 * **Transfer to new datasets is a tie** with its backbone (64.76 vs 64.34): the extra components do not yet buy
   domain generalisation.
-* **Open-set detection is worse, for a specific reason.** TaraNet beats the baseline on the unknown families it
+* **Open-set detection is worse, and the cause is still open.** TaraNet beats the baseline on the unknown families it
   saw as outliers in training (e-waste AUROC 98.68 vs 88.44), but on textile, the family held out to test true
-  novelty, it falls to 77.63 vs 97.03, and textile is most of the unknown test set. Outlier exposure with only 171
-  images appears to teach "push away these families" rather than "distrust anything unfamiliar". The ablation
-  without outlier exposure, already in the experiment suite, is the next run.
+  novelty, it falls to 77.63 vs 97.03, and textile is most of the unknown test set. A run without outlier exposure
+  (one run, `docs/RESULTS.md`) raises textile only to 83.15 AUROC while it lowers the three seen families, so the 171
+  outlier images are not the main cause. The open-set score or the fused features are the next suspects.
 
 ## 5. Use it
 
