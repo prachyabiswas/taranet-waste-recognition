@@ -1,0 +1,18 @@
+# Baseline: one pretrained backbone + linear head, standard training.
+# Merge AFTER taranet.yaml so data / calibration / evaluation settings are identical:
+#   --config configs/taranet.yaml --config configs/baseline.yaml --set model.backbone=resnet50.a1_in1k
+model:
+  type: baseline
+  backbone: resnet50.a1_in1k
+  pretrained: true
+  dropout: 0.0
+
+train:
+  use_degradation_aug: false
+  use_oe: false
+
+loss:
+  w_deg: 0.0
+  w_cons: 0.0
+  w_dom: 0.0
+  w_oe: 0.0

@@ -1,0 +1,37 @@
+# Real datasets as attached to a Kaggle notebook (Add Input -> Datasets).
+# Paths are filled in automatically by scripts/locate_kaggle_inputs.py; edit by hand if needed.
+#
+# Training sources (70 / 10 / 20 split, group-aware):
+#   Waste Segregation Image Dataset  https://www.kaggle.com/datasets/aashidutt3/waste-segregation-image-dataset
+#   TrashNet                         https://www.kaggle.com/datasets/feyzazkefe/trashnet
+#   TACO                             https://www.kaggle.com/datasets/kneroma/tacotrashdataset
+# External validation (never trained on):
+#   RealWaste                        https://www.kaggle.com/datasets/joebeachcapital/realwaste
+#   Garbage Classification           https://www.kaggle.com/datasets/mostafaabla/garbage-classification
+datasets:
+  waste_segregation: {root: /kaggle/input/waste-segregation-image-dataset, role: train, format: folder}
+  trashnet: {root: /kaggle/input/trashnet, role: train, format: folder}
+  taco: {root: /kaggle/input/tacotrashdataset, role: train, format: taco}
+  realwaste: {root: /kaggle/input/realwaste, role: external, format: folder}
+  garbage_classification: {root: /kaggle/input/garbage-classification, role: external, format: folder}
+
+# Add entries here if scripts/inspect_labels.py reports unmapped or surprising labels, e.g.
+#   waste_segregation:
+#     "Biodegradable": organic/biodegradable
+taxonomy_overrides: {}
+strict_taxonomy: true
+
+# Resized copies (short side 288 px) make data loading several times faster on Kaggle.
+cache_short_side: 288
+
+dedup: {min_side: 32, min_corr: 0.97, max_mean_abs_diff: 8.0}
+# The proposal says "70-10-15"; its Table 4.1 uses 70 / 10 / 20, which is what we use.
+split: {train: 0.7, val: 0.1, test: 0.2, seed: 42}
+taco: {context_pad: 0.15, min_box_side: 40, max_side: 512}
+
+open_set:
+  # Out-of-taxonomy images found in the TRAINING sources (TACO battery / shoe / rope,
+  # e-waste) are used for unknown-waste simulation (Step 11). Families listed here are
+  # held out completely, so the open-set test also contains a truly novel family.
+  use_reserved_unknowns: true
+  oe_exclude_families: [textile]

@@ -1,0 +1,29 @@
+# Tiny CPU settings for the end-to-end smoke test on mock data (CI, laptops).
+# Merge AFTER taranet.yaml (and baseline.yaml if testing a baseline).
+model:
+  semantic_backbone: resnet18
+  material_backbone: resnet18
+  backbone: resnet18
+  pretrained: false
+  dim: 64
+  heads: 4
+
+train:
+  img_size: 64
+  batch_size: 16
+  eval_batch_size: 64
+  epochs: 3
+  lr: 1.0e-3
+  backbone_lr_mult: 1.0         # no pretrained weights here, train everything at the same rate
+  warmup_epochs: 0
+  workers: 0
+  amp: false
+  log_every: 0
+  oe_batch_size: 8
+
+calibration:
+  min_count: 5
+  max_proto_samples_per_class: 200
+
+evaluation:
+  degradations: [gaussian_blur, low_illumination, partial_occlusion]

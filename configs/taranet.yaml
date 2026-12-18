@@ -1,0 +1,65 @@
+# TaraNet: full model, as described in the proposal (Steps 4-13).
+# Tuned for one Kaggle T4/P100 GPU (16 GB). Override anything with --set key=value.
+seed: 42
+label_space: unified            # unified | raw (raw = ablation "without taxonomy mapping")
+
+model:
+  type: taranet
+  semantic_backbone: convnext_tiny.fb_in22k_ft_in1k   # Step 6, semantic branch (shape / context)
+  material_backbone: resnet18.a1_in1k                 # Step 6, material branch (early stages only)
+  pretrained: true
+  dim: 384
+  heads: 8
+  fusion_depth: 1
+  fusion: cross_attention       # Step 7 | concat (ablation)
+  use_semantic: true
+  use_material: true
+  use_texture_stem: true        # fixed directional Gabor bank inside the material branch
+  use_grl: true                 # Step 4 / 7, domain-adversarial branch
+  dropout: 0.1
+  init_scale: 16.0
+
+train:
+  img_size: 224
+  batch_size: 32
+  eval_batch_size: 64
+  epochs: 15
+  lr: 3.0e-4
+  backbone_lr_mult: 0.1         # pretrained backbones learn 10x slower than new modules
+  weight_decay: 0.05
+  warmup_epochs: 1
+  grad_clip: 1.0
+  sampler: sqrt                 # class re-weighting: none | sqrt | balanced
+  use_degradation_aug: true     # Step 5 / Step 8, paired clean + degraded views
+  degradation_max_ops: 2
+  degradation_ops: null         # null = all ops in taranet.data.degradations
+  use_oe: true                  # Step 11, unknown-waste simulation (outlier exposure)
+  oe_batch_size: 16
+  amp: true
+  workers: -1                   # -1 = auto
+  early_stopping_patience: 5
+  log_every: 50
+
+loss:
+  w_deg: 0.5                    # CE on the degraded view
+  w_cons: 1.0                   # Step 8, feature consistency clean <-> degraded
+  w_dom: 0.1                    # Step 4 / 7, domain-adversarial loss through the GRL
+  w_oe: 0.5                     # Step 11, uniform-target loss on reserved unknowns
+  grl_max_lambda: 1.0
+  label_smoothing: 0.0
+  stop_grad_clean: true
+
+calibration:                    # Steps 10, 12, 13 (fitted on validation known classes only)
+  temperature_scaling: true
+  score_weights: {energy: 0.5, proto: 0.5}
+  tpr_target: 0.95              # keep 95% of known waste when flagging unknowns
+  target_risk: 0.02             # ACCEPT threshold: <= 2% error on validation
+  min_count: 30
+  max_proto_samples_per_class: 1000
+
+evaluation:                     # Steps 14-17
+  severity: 3
+  degradations: [gaussian_blur, motion_blur, gaussian_noise, low_illumination, overexposure,
+                 partial_occlusion, dirt_contamination, deformation, jpeg_compression]
+  coverages: [1.0, 0.9, 0.8, 0.7, 0.6]
+  ece_bins: 15
